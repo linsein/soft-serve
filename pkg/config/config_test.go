@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"testing"
+	"strings"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
 	"github.com/matryer/is"
@@ -291,4 +292,27 @@ func TestValidateParsesAllowedHosts(t *testing.T) {
 	if err := cfg.Validate(); err == nil {
 		t.Error("Validate() accepted an invalid network")
 	}
+}
+
+func TestWriteEnviron(t *testing.T) {
+	is := is.New(t)
+
+	cfg := DefaultConfig()
+	cfg.InitialAdminKeys =  []string{
+		"testdata/k1.pub",
+		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFxIobhwtfdwN7m1TFt9wx3PsfvcAkISGPxmbmbauST8",
+	}
+	is.NoErr(cfg.Validate())
+
+	env := cfg.Environ()
+	var ncfg = new(Config)
+	r := map[string]string{}
+	for _, e := range env {
+		p := strings.SplitN(e, "=", 2)
+		if len(p) == 2 {
+			r[p[0]] = p[1]
+		}
+	}
+	is.NoErr(parseEnv(ncfg, r))
+	is.Equal(cfg, ncfg)
 }
