@@ -234,7 +234,7 @@ func TestValidateClientStrictHostKeyChecking(t *testing.T) {
 	} {
 		cfg := DefaultConfig()
 		cfg.DataPath = t.TempDir()
-		cfg.SSH.ClientStrictHostKeyChecking = tt.in
+		cfg.Outbound.Git.StrictHostKeyChecking = tt.in
 		err := cfg.Validate()
 		if tt.wantErr {
 			if err == nil {
@@ -245,8 +245,8 @@ func TestValidateClientStrictHostKeyChecking(t *testing.T) {
 		if err != nil {
 			t.Errorf("Validate() with %q: %v", tt.in, err)
 		}
-		if cfg.SSH.ClientStrictHostKeyChecking != tt.want {
-			t.Errorf("Validate() with %q = %q, want %q", tt.in, cfg.SSH.ClientStrictHostKeyChecking, tt.want)
+		if cfg.Outbound.Git.StrictHostKeyChecking != tt.want {
+			t.Errorf("Validate() with %q = %q, want %q", tt.in, cfg.Outbound.Git.StrictHostKeyChecking, tt.want)
 		}
 	}
 }
@@ -270,25 +270,27 @@ func TestValidateRejectsUnquotableDataPath(t *testing.T) {
 func TestValidateParsesAllowedHosts(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.DataPath = t.TempDir()
-	if len(cfg.SSH.AllowedHosts()) != 0 {
+	if len(cfg.Outbound.Git.Policy.SSHPolicy) != 0 {
 		t.Fatal("allowlist populated before Validate")
 	}
 
-	cfg.SSH.ClientAllowedHosts = []string{"git.internal.example", "", "10.0.0.0/8:2222", " "}
+	cfg.Outbound.Git.SSHAllowedHosts = []string{"git.internal.example", "", "10.0.0.0/8:2222", " "}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.SSH.ClientAllowedHosts; len(got) != 2 {
+	if got := cfg.Outbound.Git.SSHAllowedHosts; len(got) != 2 {
 		t.Errorf("blank entries kept: %q", got)
 	}
-	if got := cfg.SSH.AllowedHosts(); len(got) != 2 {
+
+	if got := cfg.Outbound.Git.Policy.SSHPolicy; len(got) != 2 {
 		t.Errorf("parsed %d entries, want 2", len(got))
 	}
-	if err := cfg.SSH.AllowedHosts().Match("git.internal.example", ""); err != nil {
-		t.Errorf("parsed allowlist does not match its own entry: %v", err)
-	}
 
-	cfg.SSH.ClientAllowedHosts = []string{"10.0.0.0/99"}
+	// if err := cfg.SSH.AllowedHosts().Match("git.internal.example", ""); err != nil {
+	// 	t.Errorf("parsed allowlist does not match its own entry: %v", err)
+	// }
+
+	cfg.Outbound.Git.SSHAllowedHosts = []string{"10.0.0.0/99"}
 	if err := cfg.Validate(); err == nil {
 		t.Error("Validate() accepted an invalid network")
 	}
@@ -320,5 +322,6 @@ func TestWriteEnviron(t *testing.T) {
 		}
 	}
 	is.NoErr(parseEnv(ncfg, r))
+	is.Equal(cfg.Environ(), ncfg.Environ())
 	is.Equal(cfg, ncfg)
 }

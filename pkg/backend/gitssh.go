@@ -8,12 +8,21 @@ import (
 	"github.com/charmbracelet/soft-serve/pkg/ssrf"
 )
 
-// RemoteGitEnv returns the environment for a git subprocess that touches
-// user-supplied remotes: the guards that keep the remotes' validation honest
-// (see ssrf.GitEnv) and the server's own ssh client command. It must reach
-// every git command touching a remote, or the validation means nothing.
-func RemoteGitEnv(cfg *config.Config, remotes ...ssrf.ValidatedGitRemote) []string {
-	return append(ssrf.GitEnv(remotes...), gitSSHCommandEnv(cfg))
+// RemoteGitEnv returns the environment for a git subprocess accessing one
+// validated remote. For SSH, it directs the server's client to the validated
+// IP while keeping the original host name for host key verification.
+func RemoteGitEnv(cfg *config.Config, r ssrf.ValidatedGitRemote) []string {
+	env := r.GitEnv()
+	gitSSHCMDEnv := gitSSHCommandEnv(cfg)
+	if r.SSHAddress != "" {
+		gitSSHCMDEnv += " -o HostName=" +
+			shellQuote(r.SSHAddress) +
+			" -o HostKeyAlias=" +
+			shellQuote(r.SSHHostKey)
+	}
+	env = append(env, gitSSHCMDEnv)
+
+	return env
 }
 
 // gitSSHCommandEnv is the GIT_SSH_COMMAND entry for the server's ssh client:
@@ -31,9 +40,9 @@ func gitSSHCommandEnv(cfg *config.Config) string {
 	// git runs this through the shell, so each argument is single-quoted.
 	return "GIT_SSH_COMMAND=ssh" +
 		" -o " + shellQuote(knownHostsOpt) +
-		" -o StrictHostKeyChecking=" + cfg.SSH.ClientStrictHostKeyChecking +
+		" -o StrictHostKeyChecking=" + cfg.Outbound.Git.StrictHostKeyChecking +
 		" -o BatchMode=yes" +
-		" -i " + shellQuote(sshEscape(cfg.SSH.ClientKeyPath))
+		" -i " + shellQuote(sshEscape(cfg.Outbound.Git.ClientKeyPath))
 }
 
 // sshEscape doubles % so ssh's token expansion (%d, %u, ...) leaves the

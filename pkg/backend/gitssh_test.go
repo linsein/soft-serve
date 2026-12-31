@@ -20,9 +20,11 @@ func TestGitSSHCommandEnv(t *testing.T) {
 			name: "accept-new",
 			cfg: config.Config{
 				DataPath: "/data",
-				SSH: config.SSHConfig{
-					ClientKeyPath:               "/data/ssh/client_ed25519",
-					ClientStrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+				Outbound: config.OutboundConfig{
+					Git: config.OutboundGitConfig{
+						ClientKeyPath:         "/data/ssh/client_ed25519",
+						StrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+					},
 				},
 			},
 			want: `GIT_SSH_COMMAND=ssh -o 'UserKnownHostsFile="/data/ssh/known_hosts"'` +
@@ -32,9 +34,11 @@ func TestGitSSHCommandEnv(t *testing.T) {
 			name: "yes",
 			cfg: config.Config{
 				DataPath: "/data",
-				SSH: config.SSHConfig{
-					ClientKeyPath:               "/data/ssh/client_ed25519",
-					ClientStrictHostKeyChecking: config.StrictHostKeyCheckingYes,
+				Outbound: config.OutboundConfig{
+					Git: config.OutboundGitConfig{
+						ClientKeyPath:         "/data/ssh/client_ed25519",
+						StrictHostKeyChecking: config.StrictHostKeyCheckingYes,
+					},
 				},
 			},
 			want: `GIT_SSH_COMMAND=ssh -o 'UserKnownHostsFile="/data/ssh/known_hosts"'` +
@@ -47,9 +51,11 @@ func TestGitSSHCommandEnv(t *testing.T) {
 			name: "space in data path",
 			cfg: config.Config{
 				DataPath: "/Users/me/Library/Application Support/soft-serve",
-				SSH: config.SSHConfig{
-					ClientKeyPath:               "/Users/me/Library/Application Support/soft-serve/ssh/client_ed25519",
-					ClientStrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+				Outbound: config.OutboundConfig{
+					Git: config.OutboundGitConfig{
+						ClientKeyPath:         "/Users/me/Library/Application Support/soft-serve/ssh/client_ed25519",
+						StrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+					},
 				},
 			},
 			want: `GIT_SSH_COMMAND=ssh -o 'UserKnownHostsFile="/Users/me/Library/Application Support/soft-serve/ssh/known_hosts"'` +
@@ -61,9 +67,11 @@ func TestGitSSHCommandEnv(t *testing.T) {
 			name: "shell and ssh metacharacters",
 			cfg: config.Config{
 				DataPath: "/it's/$HOME/`id`/100%",
-				SSH: config.SSHConfig{
-					ClientKeyPath:               "/it's/$HOME/`id`/100%/key",
-					ClientStrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+				Outbound: config.OutboundConfig{
+					Git: config.OutboundGitConfig{
+						ClientKeyPath:         "/it's/$HOME/`id`/100%/key",
+						StrictHostKeyChecking: config.StrictHostKeyCheckingAcceptNew,
+					},
 				},
 			},
 			want: `GIT_SSH_COMMAND=ssh -o 'UserKnownHostsFile="/it'\''s/$HOME/` + "`id`" + `/100%%/ssh/known_hosts"'` +
@@ -98,18 +106,40 @@ func TestRemoteGitEnv(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-
-	env := RemoteGitEnv(cfg, ssrf.ValidatedGitRemote{Transport: ssrf.GitTransportHTTP})
-	if !slices.Contains(env, "GIT_CONFIG_KEY_0=http.followRedirects") || !slices.Contains(env, "GIT_CONFIG_VALUE_0=false") {
-		t.Errorf("RemoteGitEnv() lacks the redirect guard: %v", env)
-	}
 	knownHosts := filepath.Join(cfg.DataPath, "ssh", "known_hosts")
-	if !slices.ContainsFunc(env, func(e string) bool {
+
+	tests := []struct {
+		name     string
+		policy   ssrf.ValidatedGitRemote
+		validate func(string) bool
+	}{{"http transport", ssrf.ValidatedGitRemote{Transport: ssrf.GitTransportHTTP}, func(e string) bool {
 		return strings.HasPrefix(e, "GIT_SSH_COMMAND=ssh ") &&
 			strings.Contains(e, `UserKnownHostsFile="`+knownHosts+`"`) &&
-			strings.Contains(e, "-i '"+cfg.SSH.ClientKeyPath+"'") &&
+			strings.Contains(e, "-i '"+cfg.Outbound.Git.ClientKeyPath+"'") &&
 			strings.Contains(e, "StrictHostKeyChecking=accept-new")
-	}) {
-		t.Errorf("RemoteGitEnv() lacks the ssh command: %v", env)
+	}}, {"ssh transport", ssrf.ValidatedGitRemote{
+		Transport:  ssrf.GitTransportSSH,
+		SSHAddress: "127.0.0.1",
+		SSHHostKey: "localhost",
+	}, func(e string) bool {
+		t.Log(e)
+		return strings.HasPrefix(e, "GIT_SSH_COMMAND=ssh ") &&
+			strings.Contains(e, `UserKnownHostsFile="`+knownHosts+`"`) &&
+			strings.Contains(e, "-i '"+cfg.Outbound.Git.ClientKeyPath+"'") &&
+			strings.Contains(e, " -o HostName='127.0.0.1'") &&
+			strings.Contains(e, " -o HostKeyAlias='localhost'") &&
+			strings.Contains(e, "StrictHostKeyChecking=accept-new")
+	}}}
+
+	for _, tt := range tests {
+		env := RemoteGitEnv(cfg, tt.policy)
+
+		if !slices.Contains(env, "GIT_CONFIG_KEY_0=http.followRedirects") || !slices.Contains(env, "GIT_CONFIG_VALUE_0=false") {
+			t.Errorf("RemoteGitEnv() lacks the redirect guard: %v", env)
+		}
+
+		if !slices.ContainsFunc(env, tt.validate) {
+			t.Errorf("%s RemoteGitEnv() lacks the ssh command: %v", tt.name, env)
+		}
 	}
 }

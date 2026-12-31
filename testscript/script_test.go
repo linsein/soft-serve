@@ -3,13 +3,13 @@ package testscript
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"math/rand"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -154,6 +154,14 @@ func TestScript(t *testing.T) {
 				}
 			}
 
+			whServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(http.StatusOK)
+			}))
+			e.Defer(whServer.Close)
+			whServerAddr := whServer.Listener.Addr().String()
+			e.Setenv("WEBHOOK_SERVER", whServerAddr)
+
 			// TODO: test different configs
 			cfg := config.DefaultConfig()
 			cfg.DataPath = data
@@ -166,6 +174,7 @@ func TestScript(t *testing.T) {
 			cfg.HTTP.PublicURL = "http://" + httpListen
 			cfg.Stats.ListenAddr = statsListen
 			cfg.LFS.Enabled = true
+			cfg.Outbound.Webhook.HTTPAllowedHosts = []string{whServerAddr}
 
 			// Parse os SOFT_SERVE environment variables
 			if err := cfg.ParseEnv(); err != nil {
@@ -431,18 +440,11 @@ func cmdNewWebhook(ts *testscript.TestScript, neg bool, args []string) {
 		ts.Fatalf("usage: new-webhook <env-name>")
 	}
 
-	const whSite = "https://webhook.site"
-	req, err := http.NewRequest(http.MethodPost, whSite+"/token", nil) //nolint:noctx
-	check(ts, err, neg)
-
-	resp, err := http.DefaultClient.Do(req)
-	check(ts, err, neg)
-
-	defer resp.Body.Close()
-	var site webhookSite
-	check(ts, json.NewDecoder(resp.Body).Decode(&site), neg)
-
-	ts.Setenv(args[0], whSite+"/"+site.UUID)
+	addr := ts.Getenv("WEBHOOK_SERVER")
+	if addr == "" {
+		ts.Fatalf("local webhook server not running")
+	}
+	ts.Setenv(args[0], fmt.Sprintf("http://%s/hook/%d", addr, rand.Int63())) //nolint:gosec
 }
 
 func cmdCurl(ts *testscript.TestScript, neg bool, args []string) {

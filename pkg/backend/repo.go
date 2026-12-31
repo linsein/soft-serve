@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/soft-serve/git"
-	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/db/models"
 	"github.com/charmbracelet/soft-serve/pkg/hooks"
@@ -27,27 +26,14 @@ import (
 	"github.com/charmbracelet/soft-serve/pkg/webhook"
 )
 
-// RemotePolicy returns the policy for git remotes supplied on behalf of user:
-// the operator's ssh allowlist, and, for server admins, leave to pick any ssh
-// host when no allowlist is configured. A nil user gets neither.
-func RemotePolicy(cfg *config.Config, user proto.User) ssrf.GitRemotePolicy {
-	return ssrf.GitRemotePolicy{
-		AllowedSSHHosts: cfg.SSH.AllowedHosts(),
-		AllowAnySSHHost: user != nil && user.IsAdmin(),
-	}
-}
-
 // validateImportRemote validates a user-supplied remote and maps the outcome
 // to the errors the user sees: refused for want of privilege, or not a
 // usable remote. Render the result with RemoteGitEnv and apply it to the
 // clone subprocess, or the validation does not hold.
-func validateImportRemote(remote string, policy ssrf.GitRemotePolicy) (ssrf.ValidatedGitRemote, error) {
-	v, err := ssrf.ValidateGitRemote(remote, policy)
-	switch {
-	case errors.Is(err, ssrf.ErrSSHRequiresAdmin):
-		return ssrf.ValidatedGitRemote{}, proto.ErrUnauthorized
-	case err != nil:
-		return ssrf.ValidatedGitRemote{}, fmt.Errorf("%w: %w", proto.ErrInvalidRemote, err)
+func validateImportRemote(ctx context.Context, remote string, policy ssrf.GitRemotePolicy) (ssrf.ValidatedGitRemote, error) {
+	v, err := policy.ValidateRemote(ctx, remote)
+	if err != nil {
+		return ssrf.ValidatedGitRemote{}, err
 	}
 	return v, nil
 }
@@ -193,7 +179,7 @@ func (d *Backend) defaultAdminUserID(ctx context.Context, tx *db.Tx) (int64, err
 }
 
 // ImportRepository imports a repository from remote.
-func (d *Backend) ImportRepository(_ context.Context, name string, user proto.User, remote string, opts proto.RepositoryOptions) (proto.Repository, error) {
+func (d *Backend) ImportRepository(ctx context.Context, name string, user proto.User, remote string, opts proto.RepositoryOptions) (proto.Repository, error) {
 	name = utils.SanitizeRepo(name)
 	if err := utils.ValidateRepo(name); err != nil {
 		return nil, err
@@ -205,8 +191,8 @@ func (d *Backend) ImportRepository(_ context.Context, name string, user proto.Us
 	}
 
 	remote = utils.Sanitize(remote)
-	policy := RemotePolicy(d.cfg, user)
-	v, err := validateImportRemote(remote, policy)
+	policy := d.cfg.Outbound.Git.Policy
+	v, err := validateImportRemote(ctx, remote, policy)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +216,7 @@ func (d *Backend) ImportRepository(_ context.Context, name string, user proto.Us
 		// A user-supplied endpoint is persisted to the repo config, where
 		// the mirror job later reads it, so it obeys the same validation
 		// and ssh policy as the remote itself.
-		if _, err := validateImportRemote(opts.LFSEndpoint, policy); err != nil {
+		if _, err := validateImportRemote(ctx, opts.LFSEndpoint, policy); err != nil {
 			return nil, err
 		}
 		imp.lfs, err = lfs.NewEndpoint(opts.LFSEndpoint)
@@ -254,7 +240,7 @@ func (d *Backend) ImportRepository(_ context.Context, name string, user proto.Us
 
 	// The import runs on the backend's context rather than the caller's so a
 	// dropped session does not leave a half-cloned repository behind.
-	ctx := proto.WithUserContext(d.ctx, user)
+	ctx = proto.WithUserContext(d.ctx, user)
 	r, err := d.importRepository(ctx, user, imp)
 	if err != nil {
 		// The real error is logged where it happened. The caller gets a
@@ -338,7 +324,7 @@ func (d *Backend) importRepository(ctx context.Context, user proto.User, imp imp
 		return nil, err
 	}
 
-	client := lfs.NewClient(imp.lfs)
+	client := lfs.NewClient(imp.lfs, d.cfg.Outbound.Git.Policy)
 	if client == nil {
 		d.logger.Warn("failed to create lfs client: unsupported endpoint", "endpoint", imp.lfsEndpoint)
 		return r, nil

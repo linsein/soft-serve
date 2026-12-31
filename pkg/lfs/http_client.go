@@ -22,8 +22,8 @@ type httpClient struct {
 var _ Client = (*httpClient)(nil)
 
 // newHTTPClient returns a new Git LFS client.
-func newHTTPClient(endpoint Endpoint) *httpClient {
-	client := ssrf.NewSecureClient()
+func newHTTPClient(endpoint Endpoint, policy ssrf.GitRemotePolicy) *httpClient {
+	client := ssrf.NewHTTPClient(policy.HTTPPolicy, policy.HTTPSPolicy)
 	return &httpClient{
 		client:   client,
 		endpoint: endpoint,

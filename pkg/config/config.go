@@ -41,35 +41,11 @@ type SSHConfig struct {
 	// KeyPath is the path to the SSH server's private key.
 	KeyPath string `env:"KEY_PATH" yaml:"key_path"`
 
-	// ClientKeyPath is the path to the server's client private key.
-	ClientKeyPath string `env:"CLIENT_KEY_PATH" yaml:"client_key_path"`
-
-	// ClientStrictHostKeyChecking is the StrictHostKeyChecking value the
-	// server passes to ssh when cloning or syncing from ssh remotes. Valid
-	// values are "accept-new" (record a host key on first contact, refuse a
-	// changed one) and "yes" (only hosts already in known_hosts).
-	ClientStrictHostKeyChecking string `env:"CLIENT_STRICT_HOST_KEY_CHECKING" yaml:"client_strict_host_key_checking"`
-
-	// ClientAllowedHosts lists the ssh hosts users may import from or mirror.
-	// The client key is presented to every one of them. Entries are
-	// hostnames, IP addresses, or CIDR ranges with an optional port. When
-	// empty, only server admins may use ssh remotes.
-	ClientAllowedHosts []string `env:"CLIENT_ALLOWED_HOSTS" yaml:"client_allowed_hosts"`
-
 	// MaxTimeout is the maximum number of seconds a connection can take.
 	MaxTimeout int `env:"MAX_TIMEOUT" yaml:"max_timeout"`
 
 	// IdleTimeout is the number of seconds a connection can be idle before it is closed.
 	IdleTimeout int `env:"IDLE_TIMEOUT" yaml:"idle_timeout"`
-
-	// allowedHosts is ClientAllowedHosts parsed by Validate.
-	allowedHosts ssrf.AllowedHosts
-}
-
-// AllowedHosts returns the parsed ssh allowlist. It is empty until Validate
-// has run.
-func (c *SSHConfig) AllowedHosts() ssrf.AllowedHosts {
-	return c.allowedHosts
 }
 
 // GitConfig is the Git daemon configuration for the server.
@@ -171,6 +147,28 @@ type JobsConfig struct {
 	MirrorPull string `env:"MIRROR_PULL" yaml:"mirror_pull"`
 }
 
+type OutboundGitConfig struct {
+	ClientKeyPath         string   `env:"CLIENT_KEY_PATH" yaml:"client_key_path,omitempty"`
+	StrictHostKeyChecking string   `env:"STRICT_HOST_KEY_CHECKING" yaml:"strict_host_key_checking,omitempty"`
+	SSHAllowedHosts       []string `env:"SSH_ALLOWED_HOSTS" yaml:"ssh_allowed_hosts"`
+	GitProtoAllowedHosts  []string `env:"GITPROTO_ALLOWED_HOSTS" yaml:"gitproto_allowed_hosts"`
+	HTTPAllowedHosts      []string `env:"HTTP_ALLOWED_HOSTS" yaml:"http_allowed_hosts"`
+	HTTPSAllowedHosts     []string `env:"HTTPS_ALLOWED_HOSTS" yaml:"https_allowed_hosts"`
+
+	Policy ssrf.GitRemotePolicy `yaml:"-"`
+}
+
+type OutboundWebhookConfig struct {
+	HTTPAllowedHosts  []string `env:"HTTP_ALLOWED_HOSTS" yaml:"http_allowed_hosts"`
+	HTTPSAllowedHosts []string `env:"HTTPS_ALLOWED_HOSTS" yaml:"https_allowed_hosts"`
+
+	Policy ssrf.HTTPPolicy `yaml:"-"`
+}
+type OutboundConfig struct {
+	Git     OutboundGitConfig     `envPrefix:"GIT_" yaml:"git"`
+	Webhook OutboundWebhookConfig `envPrefix:"WEBHOOK_" yaml:"webhook"`
+}
+
 // Config is the configuration for Soft Serve.
 type Config struct {
 	// Name is the name of the server.
@@ -199,6 +197,8 @@ type Config struct {
 
 	// Jobs is the configuration for cron jobs
 	Jobs JobsConfig `envPrefix:"JOBS_" yaml:"jobs"`
+
+	Outbound OutboundConfig `envPrefix:"OUTBOUND_" yaml:"outbound"`
 
 	// InitialAdminKeys is a list of public keys that will be added to the list of admins.
 	InitialAdminKeys []string `env:"INITIAL_ADMIN_KEYS" envSeparator:"\n" yaml:"initial_admin_keys"`
@@ -276,6 +276,18 @@ func parseEnv(cfg *Config, envs map[string]string) error {
 		Prefix:      "SOFT_SERVE_",
 	}); err != nil {
 		return fmt.Errorf("parse environment variables: %w", err)
+	}
+
+	for key, hosts := range map[string]*[]string{
+		"SOFT_SERVE_OUTBOUND_GIT_GITPROTO_ALLOWED_HOSTS":  &cfg.Outbound.Git.GitProtoAllowedHosts,
+		"SOFT_SERVE_OUTBOUND_GIT_HTTP_ALLOWED_HOSTS":      &cfg.Outbound.Git.HTTPAllowedHosts,
+		"SOFT_SERVE_OUTBOUND_GIT_HTTPS_ALLOWED_HOSTS":     &cfg.Outbound.Git.HTTPSAllowedHosts,
+		"SOFT_SERVE_OUTBOUND_WEBHOOK_HTTP_ALLOWED_HOSTS":  &cfg.Outbound.Webhook.HTTPAllowedHosts,
+		"SOFT_SERVE_OUTBOUND_WEBHOOK_HTTPS_ALLOWED_HOSTS": &cfg.Outbound.Webhook.HTTPSAllowedHosts,
+	} {
+		if value, ok := os.LookupEnv(key); ok && value == "" {
+			*hosts = nil
+		}
 	}
 
 	// Merge initial admin keys from environment variables.
@@ -357,14 +369,12 @@ func DefaultConfig() *Config {
 		// DefaultRepo: "",
 		DataPath: DefaultDataPath(),
 		SSH: SSHConfig{
-			Enabled:                     true,
-			ListenAddr:                  ":23231",
-			PublicURL:                   "ssh://localhost:23231",
-			KeyPath:                     filepath.Join("ssh", "soft_serve_host_ed25519"),
-			ClientKeyPath:               filepath.Join("ssh", "soft_serve_client_ed25519"),
-			ClientStrictHostKeyChecking: StrictHostKeyCheckingAcceptNew,
-			MaxTimeout:                  0,
-			IdleTimeout:                 10 * 60, // 10 minutes
+			Enabled:     true,
+			ListenAddr:  ":23231",
+			PublicURL:   "ssh://localhost:23231",
+			KeyPath:     filepath.Join("ssh", "soft_serve_host_ed25519"),
+			MaxTimeout:  0,
+			IdleTimeout: 10 * 60, // 10 minutes
 		},
 		Git: GitConfig{
 			Enabled:        true,
@@ -404,6 +414,20 @@ func DefaultConfig() *Config {
 		Jobs: JobsConfig{
 			MirrorPull: "@every 10m",
 		},
+		Outbound: OutboundConfig{
+			Git: OutboundGitConfig{
+				ClientKeyPath:         filepath.Join("ssh", "soft_serve_client_ed25519"),
+				StrictHostKeyChecking: StrictHostKeyCheckingAcceptNew,
+				SSHAllowedHosts:       nil,
+				GitProtoAllowedHosts:  []string{"external"},
+				HTTPAllowedHosts:      []string{"external"},
+				HTTPSAllowedHosts:     []string{"external"},
+			},
+			Webhook: OutboundWebhookConfig{
+				HTTPAllowedHosts:  []string{"external"},
+				HTTPSAllowedHosts: []string{"external"},
+			},
+		},
 	}
 }
 
@@ -432,32 +456,46 @@ func (c *Config) Validate() error {
 		c.SSH.KeyPath = filepath.Join(c.DataPath, c.SSH.KeyPath)
 	}
 
-	if c.SSH.ClientKeyPath != "" && !filepath.IsAbs(c.SSH.ClientKeyPath) {
-		c.SSH.ClientKeyPath = filepath.Join(c.DataPath, c.SSH.ClientKeyPath)
+	if c.Outbound.Git.ClientKeyPath != "" && !filepath.IsAbs(c.Outbound.Git.ClientKeyPath) {
+		c.Outbound.Git.ClientKeyPath = filepath.Join(c.DataPath,
+			c.Outbound.Git.ClientKeyPath)
 	}
 
-	switch c.SSH.ClientStrictHostKeyChecking {
+	switch c.Outbound.Git.StrictHostKeyChecking {
 	case "":
-		c.SSH.ClientStrictHostKeyChecking = StrictHostKeyCheckingAcceptNew
+		c.Outbound.Git.StrictHostKeyChecking = StrictHostKeyCheckingAcceptNew
 	case StrictHostKeyCheckingAcceptNew, StrictHostKeyCheckingYes:
 	default:
 		// "no" and "off" are not offered: they accept any host key, which
 		// hands the client key's authentication to whoever answers.
 		return fmt.Errorf("ssh.client_strict_host_key_checking: %q is not one of %q, %q",
-			c.SSH.ClientStrictHostKeyChecking, StrictHostKeyCheckingAcceptNew, StrictHostKeyCheckingYes)
+			c.Outbound.Git.StrictHostKeyChecking, StrictHostKeyCheckingAcceptNew, StrictHostKeyCheckingYes)
 	}
 
-	// Drop blanks so an unset env var does not read as one empty entry, then
-	// parse once, rejecting anything unreadable now rather than at the first
-	// import.
-	c.SSH.ClientAllowedHosts = slices.DeleteFunc(slices.Clone(c.SSH.ClientAllowedHosts), func(s string) bool {
-		return strings.TrimSpace(s) == ""
-	})
-	allowed, err := ssrf.ParseAllowedHosts(c.SSH.ClientAllowedHosts)
-	if err != nil {
-		return fmt.Errorf("ssh.client_allowed_hosts: %w", err)
+	allowedHosts := []struct {
+		name    string
+		entries *[]string
+		policy  *ssrf.AllowedHosts
+	}{
+		{"outbound.git.ssh_allowed_hosts", &c.Outbound.Git.SSHAllowedHosts, &c.Outbound.Git.Policy.SSHPolicy},
+		{"outbound.git.gitproto_allowed_hosts", &c.Outbound.Git.GitProtoAllowedHosts, &c.Outbound.Git.Policy.GitPolicy},
+		{"outbound.git.http_allowed_hosts", &c.Outbound.Git.HTTPAllowedHosts, &c.Outbound.Git.Policy.HTTPPolicy},
+		{"outbound.git.https_allowed_hosts", &c.Outbound.Git.HTTPSAllowedHosts, &c.Outbound.Git.Policy.HTTPSPolicy},
+		{"outbound.webhook.http_allowed_hosts", &c.Outbound.Webhook.HTTPAllowedHosts, &c.Outbound.Webhook.Policy.HTTP},
+		{"outbound.webhook.https_allowed_hosts", &c.Outbound.Webhook.HTTPSAllowedHosts, &c.Outbound.Webhook.Policy.HTTPS},
 	}
-	c.SSH.allowedHosts = allowed
+
+	for _, list := range allowedHosts {
+		*list.entries = slices.DeleteFunc(slices.Clone(*list.entries), func(s string) bool {
+			return strings.TrimSpace(s) == ""
+		})
+
+		allowed, err := ssrf.ParseAllowedHosts(*list.entries)
+		if err != nil {
+			return fmt.Errorf("%s: %w", list.name, err)
+		}
+		*list.policy = allowed
+	}
 
 	if c.HTTP.TLSKeyPath != "" && !filepath.IsAbs(c.HTTP.TLSKeyPath) {
 		c.HTTP.TLSKeyPath = filepath.Join(c.DataPath, c.HTTP.TLSKeyPath)

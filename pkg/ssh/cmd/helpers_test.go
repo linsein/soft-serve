@@ -32,6 +32,8 @@ func newAuthTestContext(t *testing.T) (context.Context, *backend.Backend) {
 	cfg.DataPath = dp
 	cfg.DB.Driver = "sqlite"
 	cfg.DB.DataSource = dp + "/test.db"
+	cfg.Outbound.Webhook.HTTPAllowedHosts = []string{"example.com"}
+	is.NoErr(cfg.Validate())
 
 	ctx = config.WithContext(ctx, cfg)
 	dbx, err := db.Open(ctx, cfg.DB.Driver, cfg.DB.DataSource)

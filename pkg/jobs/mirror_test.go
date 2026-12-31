@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -36,12 +37,15 @@ func newRepoWithRemotes(t *testing.T, remotes map[string]string) *git.Repository
 }
 
 func TestValidateMirrorRemotes(t *testing.T) {
-	allowed, err := ssrf.ParseAllowedHosts([]string{"git.internal.example"})
+	hostname, err := os.Hostname()
 	if err != nil {
 		t.Fatal(err)
 	}
-	allow := ssrf.GitRemotePolicy{AllowedSSHHosts: allowed}
-	admin := ssrf.GitRemotePolicy{AllowAnySSHHost: true}
+	allowed, err := ssrf.ParseAllowedHosts([]string{hostname})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow := ssrf.GitRemotePolicy{SSHPolicy: allowed}
 
 	tests := []struct {
 		name    string
@@ -54,43 +58,38 @@ func TestValidateMirrorRemotes(t *testing.T) {
 			// remote added out of band is fetched by `remote update` too.
 			name: "ssh remote on allowlist",
 			remotes: map[string]string{
-				"origin": "ssh://git@git.internal.example/x.git",
+				"origin": "ssh://git@" + hostname + "/x.git",
 			},
 			policy: allow,
 		},
 		{
 			name: "ssh remote off allowlist",
 			remotes: map[string]string{
-				"origin": "ssh://git@git.internal.example/x.git",
+				"origin": "ssh://git@" + hostname + "/x.git",
 				"backup": "git@10.0.0.1:x.git",
 			},
 			policy:  allow,
-			wantErr: ssrf.ErrSSHHostNotAllowed,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			name:    "public origin",
 			remotes: map[string]string{"origin": "https://1.1.1.1/x.git"},
-		},
-		{
-			// With no allowlist, an ssh remote syncs only for an admin owner.
-			name:    "ssh origin, admin owner",
-			remotes: map[string]string{"origin": "ssh://git@10.0.0.1/x.git"},
-			policy:  admin,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			name:    "ssh origin, unprivileged owner",
 			remotes: map[string]string{"origin": "ssh://git@10.0.0.1/x.git"},
-			wantErr: ssrf.ErrSSHRequiresAdmin,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			name:    "private origin",
 			remotes: map[string]string{"origin": "http://127.0.0.1:8080/x.git"},
-			wantErr: ssrf.ErrPrivateIP,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			name:    "metadata origin",
 			remotes: map[string]string{"origin": "http://169.254.169.254/x.git"},
-			wantErr: ssrf.ErrPrivateIP,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			// `git remote update` fetches from every remote, not just
@@ -100,13 +99,13 @@ func TestValidateMirrorRemotes(t *testing.T) {
 				"origin": "https://1.1.1.1/x.git",
 				"backup": "http://192.168.1.1/x.git",
 			},
-			wantErr: ssrf.ErrPrivateIP,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			// git:// is a raw TCP connect and is just as usable for SSRF.
 			name:    "private git scheme",
 			remotes: map[string]string{"origin": "git://10.0.0.1/x.git"},
-			wantErr: ssrf.ErrPrivateIP,
+			wantErr: ssrf.ErrHostNotAllowed,
 		},
 		{
 			// Go and libcurl disagree on non-canonical IPv4 literals.
@@ -126,7 +125,7 @@ func TestValidateMirrorRemotes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newRepoWithRemotes(t, tt.remotes)
-			remotes, err := validateMirrorRemotes(r, tt.policy)
+			remotes, err := validateMirrorRemotes(t.Context(), r, tt.policy)
 
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -138,10 +137,12 @@ func TestValidateMirrorRemotes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("validateMirrorRemotes() unexpected error: %v", err)
 			}
-			env := ssrf.GitEnv(remotes...)
-			if !slices.Contains(env, "GIT_CONFIG_KEY_0=http.followRedirects") ||
-				!slices.Contains(env, "GIT_CONFIG_VALUE_0=false") {
-				t.Errorf("sync env did not disable redirects: %v", env)
+			for _, remote := range remotes {
+				env := remote.GitEnv()
+				if !slices.Contains(env, "GIT_CONFIG_KEY_0=http.followRedirects") ||
+					!slices.Contains(env, "GIT_CONFIG_VALUE_0=false") {
+					t.Errorf("sync env did not disable redirects: %v", env)
+				}
 			}
 		})
 	}
@@ -151,7 +152,7 @@ func TestValidateMirrorRemotes(t *testing.T) {
 // skipped rather than treated as valid.
 func TestValidateMirrorRemotesNoRemote(t *testing.T) {
 	r := newRepoWithRemotes(t, nil)
-	if _, err := validateMirrorRemotes(r, ssrf.GitRemotePolicy{}); err == nil {
+	if _, err := validateMirrorRemotes(t.Context(), r, ssrf.GitRemotePolicy{}); err == nil {
 		t.Error("validateMirrorRemotes() accepted a repo with no remote")
 	}
 }

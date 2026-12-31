@@ -119,8 +119,8 @@ func NewSSHServer(ctx context.Context) (*SSHServer, error) {
 	}
 
 	// Create client ssh key
-	if _, err := os.Stat(cfg.SSH.ClientKeyPath); err != nil && os.IsNotExist(err) {
-		_, err := keygen.New(cfg.SSH.ClientKeyPath, keygen.WithKeyType(keygen.Ed25519), keygen.WithWrite())
+	if _, err := os.Stat(cfg.Outbound.Git.ClientKeyPath); err != nil && os.IsNotExist(err) {
+		_, err := keygen.New(cfg.Outbound.Git.ClientKeyPath, keygen.WithKeyType(keygen.Ed25519), keygen.WithWrite())
 		if err != nil {
 			return nil, fmt.Errorf("client ssh key: %w", err)
 		}

@@ -7,7 +7,7 @@
 # once set, any user may import from those hosts and nobody may import from
 # any other.
 
-env SOFT_SERVE_SSH_CLIENT_ALLOWED_HOSTS=127.0.0.1:1
+env SOFT_SERVE_OUTBOUND_GIT_SSH_ALLOWED_HOSTS=127.0.0.1:1
 
 # start soft serve
 exec soft serve &
@@ -20,11 +20,10 @@ soft user create user1 --key "$USER1_AUTHORIZED_KEY"
 # since nothing listens on loopback port 1
 ! usoft repo import allowed1 ssh://git@127.0.0.1:1/x.git
 stderr 'import failed'
-! stderr 'unauthorized'
+! stderr 'remote host is not allowed'
 
 # the same host on a port the entry does not name is refused
 ! usoft repo import denied1 ssh://git@127.0.0.1:2/x.git
-stderr 'remote must be a network URL'
 stderr 'remote host is not allowed'
 
 # a host that is not listed is refused for the admin too
@@ -36,6 +35,8 @@ stderr 'remote host is not allowed'
 stderr 'remote host is not allowed'
 ! usoft repo import allowed2 '[git@127.0.0.1:1]:x.git'
 stderr 'import failed'
+! stderr 'remote host is not allowed'
+
 
 soft repo list
 ! stdout 'allowed'

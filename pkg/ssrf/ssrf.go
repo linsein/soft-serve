@@ -1,19 +1,16 @@
 package ssrf
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"net"
-	"net/http"
 	"net/netip"
-	"net/url"
 	"slices"
+	"strconv"
 	"strings"
-	"time"
 )
 
 var (
+	// ErrHostNotAllowed is returned when the allowlist rejects a destination.
+	ErrHostNotAllowed = errors.New("remote host is not allowed")
 	// ErrPrivateIP is returned when a connection to a private or internal IP is blocked.
 	ErrPrivateIP = errors.New("connection to private or internal IP address is not allowed")
 	// ErrInvalidScheme is returned when a URL scheme is not http or https.
@@ -22,59 +19,58 @@ var (
 	ErrInvalidURL = errors.New("invalid URL")
 )
 
-// NewSecureClient returns an HTTP client with SSRF protection.
-// It validates resolved IPs at dial time to block connections to private
-// and internal networks. Hostnames are resolved and the validated IP is
-// used directly in the dial call to prevent DNS rebinding (TOCTOU between
-// validation and connection). Redirects are disabled to match the webhook
-// client convention and prevent redirect-based SSRF.
-func NewSecureClient() *http.Client {
-	return &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err //nolint:wrapcheck
-				}
+// isIPLiteral reports whether a host is already a canonical IP address.
+func isIPLiteral(host string) bool {
+	_, err := netip.ParseAddr(host)
+	return err == nil
+}
 
-				ip := net.ParseIP(host)
-				if ip == nil {
-					ips, err := net.LookupIP(host) //nolint
-					if err != nil {
-						// Not wrapped: the resolver error names the server's
-						// DNS resolver, and this message is stored with the
-						// webhook delivery where the repo admin reads it.
-						return nil, fmt.Errorf("DNS resolution failed for host %s", host)
-					}
-					if len(ips) == 0 {
-						return nil, fmt.Errorf("no IP addresses found for host: %s", host)
-					}
-					ip = ips[0] // Use the first resolved IP address
-				}
-				if isPrivateOrInternal(ip) {
-					return nil, fmt.Errorf("%w", ErrPrivateIP)
-				}
-
-				dialer := &net.Dialer{
-					Timeout:   10 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}
-				// Dial using the validated IP to prevent DNS rebinding.
-				// Without this, the dialer resolves the hostname again
-				// independently, and the second resolution could return
-				// a different (private) IP.
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
-			},
-			MaxIdleConns:          100,
-			IdleConnTimeout:       90 * time.Second,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ExpectContinueTimeout: 1 * time.Second,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
+// isDNSName reports whether a host is a valid DNS name. The final label must
+// not be all-numeric (RFC 1123 section 2.1), which is what separates a real
+// hostname from an IPv4 literal that netip rejected as non-canonical.
+func isDNSName(host string) bool {
+	host = strings.TrimSuffix(host, ".")
+	if host == "" || len(host) > 253 {
+		return false
 	}
+
+	labels := strings.Split(host, ".")
+	for _, label := range labels {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := range label {
+			c := label[i]
+			isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+			if !isAlnum && c != '-' && c != '_' {
+				return false
+			}
+		}
+	}
+
+	// An all-numeric final label means this was meant as an IP address. Since
+	// netip already rejected it as non-canonical, refuse rather than guess.
+	last := labels[len(labels)-1]
+	if _, err := strconv.ParseUint(last, 0, 64); err == nil {
+		return false
+	}
+
+	return true
+}
+
+// parsePort parses a nonzero decimal port or returns fallback if raw is empty.
+func parsePort(raw string, fallback uint16) (uint16, error) {
+	if raw == "" {
+		return fallback, nil
+	}
+	n, err := strconv.ParseUint(raw, 10, 16)
+	if err != nil || n == 0 {
+		return 0, ErrInvalidURL
+	}
+	return uint16(n), nil
 }
 
 // blockedPrefixes lists every network an outbound request must not reach.
@@ -128,10 +124,8 @@ var blockedPrefixes = []netip.Prefix{
 
 // isPrivateOrInternal reports whether an IP address is private, internal, or
 // otherwise unsafe to send an outbound request to.
-func isPrivateOrInternal(ip net.IP) bool {
-	addr, ok := netip.AddrFromSlice(ip)
-	if !ok {
-		// Not an address we can reason about, so refuse rather than allow.
+func isPrivateOrInternal(addr netip.Addr) bool {
+	if !addr.IsValid() || addr.Zone() != "" {
 		return true
 	}
 
@@ -144,67 +138,8 @@ func isPrivateOrInternal(ip net.IP) bool {
 	})
 }
 
-// ValidateURL validates that a URL is safe to make requests to.
-// It checks that the scheme is http/https, the hostname is not localhost,
-// and all resolved IPs are public.
-func ValidateURL(rawURL string) error {
-	if rawURL == "" {
-		return ErrInvalidURL
-	}
-
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("%w: cannot parse URL", ErrInvalidURL)
-	}
-
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return ErrInvalidScheme
-	}
-
-	hostname := u.Hostname()
-	if hostname == "" {
-		return fmt.Errorf("%w: missing hostname", ErrInvalidURL)
-	}
-
-	if isLocalhost(hostname) {
-		return ErrPrivateIP
-	}
-
-	if ip := net.ParseIP(hostname); ip != nil {
-		if isPrivateOrInternal(ip) {
-			return ErrPrivateIP
-		}
-		return nil
-	}
-
-	ips, err := net.DefaultResolver.LookupIPAddr(context.Background(), hostname)
-	if err != nil {
-		// See validateRemoteHost: the resolver error names the resolver.
-		return fmt.Errorf("%w: cannot resolve hostname", ErrInvalidURL)
-	}
-
-	if slices.ContainsFunc(ips, func(addr net.IPAddr) bool {
-		return isPrivateOrInternal(addr.IP)
-	}) {
-		return ErrPrivateIP
-	}
-
-	return nil
-}
-
-// ValidateIPBeforeDial validates an IP address before establishing a connection.
-// This prevents DNS rebinding attacks by checking the resolved IP at dial time.
-func ValidateIPBeforeDial(ip net.IP) error {
-	if isPrivateOrInternal(ip) {
-		return ErrPrivateIP
-	}
-	return nil
-}
-
-// isLocalhost checks if the hostname is localhost or similar.
-func isLocalhost(hostname string) bool {
-	hostname = strings.ToLower(hostname)
-	return hostname == "localhost" ||
-		hostname == "localhost.localdomain" ||
-		strings.HasSuffix(hostname, ".localhost")
+// isLocalhost reports whether the canonical name is localhost,
+// localhost.localdomain, or a subdomain of localhost.
+func isLocalhost(name string) bool {
+	return name == "localhost" || name == "localhost.localdomain" || strings.HasSuffix(name, ".localhost")
 }

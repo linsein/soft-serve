@@ -3,6 +3,8 @@ package lfs
 import (
 	"context"
 	"io"
+
+	"github.com/charmbracelet/soft-serve/pkg/ssrf"
 )
 
 // DownloadCallback gets called for every requested LFS object to process its content
@@ -18,9 +20,9 @@ type Client interface {
 }
 
 // NewClient returns a new Git LFS client.
-func NewClient(e Endpoint) Client {
+func NewClient(e Endpoint, policy ssrf.GitRemotePolicy) Client {
 	if e.Scheme == "http" || e.Scheme == "https" {
-		return newHTTPClient(e)
+		return newHTTPClient(e, policy)
 	}
 	// TODO: support ssh client
 	return nil

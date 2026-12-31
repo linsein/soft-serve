@@ -24,7 +24,7 @@ stderr 'repository not found'
 
 # user1 also must not be able to import the server-local repo path
 ! usoft repo import stolen "$DATA_PATH/repos/secret.git" --lfs-endpoint http://example.com
-stderr 'remote must be a network URL'
+stderr 'remote scheme is not allowed'
 
 # the failed import must not create a readable repo
 ! usoft repo info stolen

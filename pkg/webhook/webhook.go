@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	"github.com/charmbracelet/soft-serve/git"
+	"github.com/charmbracelet/soft-serve/pkg/config"
 	"github.com/charmbracelet/soft-serve/pkg/db"
 	"github.com/charmbracelet/soft-serve/pkg/db/models"
 	"github.com/charmbracelet/soft-serve/pkg/proto"
@@ -37,9 +38,6 @@ type Delivery struct {
 	Event Event
 }
 
-// secureHTTPClient is an HTTP client with SSRF protection.
-var secureHTTPClient = ssrf.NewSecureClient()
-
 // do sends a webhook.
 // Caller must close the returned body.
 func do(ctx context.Context, url string, method string, headers http.Header, body io.Reader) (*http.Response, error) {
@@ -49,7 +47,12 @@ func do(ctx context.Context, url string, method string, headers http.Header, bod
 	}
 
 	req.Header = headers
-	res, err := secureHTTPClient.Do(req)
+	cfg := config.FromContext(ctx)
+
+	if cfg == nil {
+		return nil, ssrf.ErrHostNotAllowed
+	}
+	res, err := cfg.Outbound.Webhook.Policy.NewClient().Do(req)
 	if err != nil {
 		return nil, err
 	}
