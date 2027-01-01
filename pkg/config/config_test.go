@@ -2,8 +2,8 @@ package config
 
 import (
 	"os"
-	"testing"
 	"strings"
+	"testing"
 
 	"github.com/charmbracelet/soft-serve/pkg/access"
 	"github.com/matryer/is"
@@ -298,14 +298,20 @@ func TestWriteEnviron(t *testing.T) {
 	is := is.New(t)
 
 	cfg := DefaultConfig()
-	cfg.InitialAdminKeys =  []string{
+	cfg.InitialAdminKeys = []string{
 		"testdata/k1.pub",
 		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFxIobhwtfdwN7m1TFt9wx3PsfvcAkISGPxmbmbauST8",
 	}
+	allowKeyless := true
+	accessLevel := access.AdminAccess
+
+	cfg.AllowKeyless = &allowKeyless
+	cfg.AnonAccess = &accessLevel
+
 	is.NoErr(cfg.Validate())
 
 	env := cfg.Environ()
-	var ncfg = new(Config)
+	ncfg := new(Config)
 	r := map[string]string{}
 	for _, e := range env {
 		p := strings.SplitN(e, "=", 2)

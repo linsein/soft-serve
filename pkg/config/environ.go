@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/charmbracelet/soft-serve/pkg/access"
 )
 
 // Environ returns the config as a list of environment variables.
@@ -31,6 +33,8 @@ func (c *Config) Environ() []string {
 func environStruct(root reflect.Value, prefix string) ([]string, error) {
 	var result []string
 	var visit func(reflect.Value, string) error
+	accessLevelType := reflect.TypeOf(access.AdminAccess)
+
 	visit = func(value reflect.Value, currentPrefix string) error {
 		typeOfValue := value.Type()
 		for index := 0; index < value.NumField(); index++ {
@@ -57,7 +61,7 @@ func environStruct(root reflect.Value, prefix string) ([]string, error) {
 			}
 			separator := field.Tag.Get("envSeparator")
 			if separator == "" {
-				separator=","
+				separator = ","
 			}
 			var text string
 			switch fieldValue.Kind() {
@@ -66,7 +70,11 @@ func environStruct(root reflect.Value, prefix string) ([]string, error) {
 			case reflect.Bool:
 				text = strconv.FormatBool(fieldValue.Bool())
 			case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-				text = strconv.FormatInt(fieldValue.Int(), 10)
+				if fieldValue.IsValid() && fieldValue.Type() == accessLevelType {
+					text = fieldValue.Interface().(access.AccessLevel).String()
+				} else {
+					text = strconv.FormatInt(fieldValue.Int(), 10)
+				}
 			case reflect.Slice:
 				elementType := fieldValue.Type().Elem()
 				if elementType.Kind() == reflect.Pointer {

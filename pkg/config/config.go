@@ -273,7 +273,7 @@ func parseEnv(cfg *Config, envs map[string]string) error {
 	// Override with environment variables
 	if err := env.ParseWithOptions(cfg, env.Options{
 		Environment: envs,
-		Prefix: "SOFT_SERVE_",
+		Prefix:      "SOFT_SERVE_",
 	}); err != nil {
 		return fmt.Errorf("parse environment variables: %w", err)
 	}
