@@ -136,7 +136,7 @@ func (m mirrorPull) Func(ctx context.Context) func() {
 
 					for _, c := range cmds {
 						args := strings.Split(c, " ")
-						cmd := git.NewCommand(args...).WithContext(ctx).WithTimeout(-1)
+						cmd := git.NewCommand(args...).WithContext(ctx)
 						cmd.AddEnvs(syncEnv...)
 
 						if _, err := cmd.RunInDir(r.Path); err != nil {
