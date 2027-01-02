@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/soft-serve/pkg/access"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/proto"
 	"github.com/matryer/is"
 )
 

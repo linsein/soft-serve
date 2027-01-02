@@ -1,4 +1,4 @@
-module github.com/charmbracelet/soft-serve
+module github.com/linsein/soft-serve
 
 go 1.26.6
 

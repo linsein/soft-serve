@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/charmbracelet/soft-serve/pkg/access"
-	"github.com/charmbracelet/soft-serve/pkg/backend"
-	"github.com/charmbracelet/soft-serve/pkg/db"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/backend"
+	"github.com/linsein/soft-serve/pkg/db"
+	"github.com/linsein/soft-serve/pkg/proto"
 	"github.com/spf13/cobra"
 )
 

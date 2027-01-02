@@ -9,13 +9,13 @@ import (
 	"strings"
 
 	"charm.land/log/v2"
-	"github.com/charmbracelet/soft-serve/pkg/access"
-	"github.com/charmbracelet/soft-serve/pkg/db"
-	"github.com/charmbracelet/soft-serve/pkg/db/models"
-	"github.com/charmbracelet/soft-serve/pkg/lfs"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
-	"github.com/charmbracelet/soft-serve/pkg/store"
 	"github.com/gorilla/mux"
+	"github.com/linsein/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/db"
+	"github.com/linsein/soft-serve/pkg/db/models"
+	"github.com/linsein/soft-serve/pkg/lfs"
+	"github.com/linsein/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/store"
 )
 
 func serviceLfsLocks(w http.ResponseWriter, r *http.Request) {

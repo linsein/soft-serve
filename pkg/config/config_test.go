@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/access"
 	"github.com/matryer/is"
 )
 

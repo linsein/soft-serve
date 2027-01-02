@@ -3,8 +3,8 @@ package backend
 import (
 	"path/filepath"
 
-	"github.com/charmbracelet/soft-serve/git"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/git"
+	"github.com/linsein/soft-serve/pkg/proto"
 )
 
 // LatestFile returns the contents of the latest file at the specified path in

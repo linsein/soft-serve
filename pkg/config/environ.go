@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/access"
 )
 
 // Environ returns the config as a list of environment variables.

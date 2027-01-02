@@ -13,13 +13,13 @@ import (
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/git-lfs-transfer/transfer"
-	"github.com/charmbracelet/soft-serve/pkg/config"
-	"github.com/charmbracelet/soft-serve/pkg/db"
-	"github.com/charmbracelet/soft-serve/pkg/db/models"
-	"github.com/charmbracelet/soft-serve/pkg/lfs"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
-	"github.com/charmbracelet/soft-serve/pkg/storage"
-	"github.com/charmbracelet/soft-serve/pkg/store"
+	"github.com/linsein/soft-serve/pkg/config"
+	"github.com/linsein/soft-serve/pkg/db"
+	"github.com/linsein/soft-serve/pkg/db/models"
+	"github.com/linsein/soft-serve/pkg/lfs"
+	"github.com/linsein/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/storage"
+	"github.com/linsein/soft-serve/pkg/store"
 )
 
 // lfsTransfer implements transfer.Backend.

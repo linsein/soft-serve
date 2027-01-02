@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/git-lfs-transfer/transfer"
-	"github.com/charmbracelet/soft-serve/pkg/lfs"
+	"github.com/linsein/soft-serve/pkg/lfs"
 )
 
 // Object IDs arrive raw off the pktline stream. They must be rejected before

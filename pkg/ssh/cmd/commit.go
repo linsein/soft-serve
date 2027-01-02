@@ -6,11 +6,11 @@ import (
 	"time"
 
 	gansi "charm.land/glamour/v2/ansi"
-	"github.com/charmbracelet/soft-serve/git"
-	"github.com/charmbracelet/soft-serve/pkg/access"
-	"github.com/charmbracelet/soft-serve/pkg/ui/common"
-	"github.com/charmbracelet/soft-serve/pkg/ui/styles"
-	"github.com/charmbracelet/soft-serve/pkg/utils"
+	"github.com/linsein/soft-serve/git"
+	"github.com/linsein/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/ui/common"
+	"github.com/linsein/soft-serve/pkg/ui/styles"
+	"github.com/linsein/soft-serve/pkg/utils"
 	"github.com/spf13/cobra"
 )
 

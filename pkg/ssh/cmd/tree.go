@@ -3,11 +3,11 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/charmbracelet/soft-serve/git"
-	"github.com/charmbracelet/soft-serve/pkg/access"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
-	"github.com/charmbracelet/soft-serve/pkg/ui/common"
 	"github.com/dustin/go-humanize"
+	"github.com/linsein/soft-serve/git"
+	"github.com/linsein/soft-serve/pkg/access"
+	"github.com/linsein/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/ui/common"
 	"github.com/spf13/cobra"
 )
 

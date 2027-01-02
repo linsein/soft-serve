@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/soft-serve/pkg/backend"
-	"github.com/charmbracelet/soft-serve/pkg/config"
-	"github.com/charmbracelet/soft-serve/pkg/db"
-	"github.com/charmbracelet/soft-serve/pkg/db/migrate"
-	"github.com/charmbracelet/soft-serve/pkg/git"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
-	"github.com/charmbracelet/soft-serve/pkg/store"
-	"github.com/charmbracelet/soft-serve/pkg/store/database"
-	"github.com/charmbracelet/soft-serve/pkg/test"
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
+	"github.com/linsein/soft-serve/pkg/backend"
+	"github.com/linsein/soft-serve/pkg/config"
+	"github.com/linsein/soft-serve/pkg/db"
+	"github.com/linsein/soft-serve/pkg/db/migrate"
+	"github.com/linsein/soft-serve/pkg/git"
+	"github.com/linsein/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/store"
+	"github.com/linsein/soft-serve/pkg/store/database"
+	"github.com/linsein/soft-serve/pkg/test"
 	_ "modernc.org/sqlite" // sqlite driver
 )
 

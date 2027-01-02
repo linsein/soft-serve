@@ -6,10 +6,10 @@ import (
 	"sync"
 
 	"charm.land/log/v2"
-	"github.com/charmbracelet/soft-serve/git"
-	"github.com/charmbracelet/soft-serve/pkg/config"
-	"github.com/charmbracelet/soft-serve/pkg/db"
-	"github.com/charmbracelet/soft-serve/pkg/store"
+	"github.com/linsein/soft-serve/git"
+	"github.com/linsein/soft-serve/pkg/config"
+	"github.com/linsein/soft-serve/pkg/db"
+	"github.com/linsein/soft-serve/pkg/store"
 )
 
 // Backend is the Soft Serve backend that handles users, repositories, and

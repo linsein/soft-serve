@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/charmbracelet/soft-serve/pkg/config"
-	"github.com/charmbracelet/soft-serve/pkg/db/internal/test"
+	"github.com/linsein/soft-serve/pkg/config"
+	"github.com/linsein/soft-serve/pkg/db/internal/test"
 )
 
 func TestMigrate(t *testing.T) {

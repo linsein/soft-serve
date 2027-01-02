@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/soft-serve/pkg/backend"
-	"github.com/charmbracelet/soft-serve/pkg/config"
-	"github.com/charmbracelet/soft-serve/pkg/proto"
+	"github.com/linsein/soft-serve/pkg/backend"
+	"github.com/linsein/soft-serve/pkg/config"
+	"github.com/linsein/soft-serve/pkg/proto"
 	"github.com/matryer/is"
 )
 
