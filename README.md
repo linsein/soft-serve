@@ -1,20 +1,6 @@
 # Soft Serve
 
-<p>
-    <img style="width: 451px" src="https://stuff.charm.sh/soft-serve/soft-serve-header.png?0" alt="A nice rendering of some melting ice cream with the words ‘Charm Soft Serve’ next to it"><br>
-    <a href="https://github.com/charmbracelet/soft-serve/releases"><img src="https://img.shields.io/github/release/charmbracelet/soft-serve.svg" alt="Latest Release"></a>
-    <a href="https://pkg.go.dev/github.com/charmbracelet/soft-serve?tab=doc"><img src="https://godoc.org/github.com/golang/gddo?status.svg" alt="GoDoc"></a>
-    <a href="https://github.com/charmbracelet/soft-serve/actions"><img src="https://github.com/charmbracelet/soft-serve/workflows/build/badge.svg" alt="Build Status"></a>
-    <a href="https://nightly.link/charmbracelet/soft-serve/workflows/nightly/main"><img src="https://shields.io/badge/-Nightly%20Builds-orange?logo=hackthebox&logoColor=fff&style=appveyor"/></a>
-</p>
-
-A tasty, self-hostable Git server for the command line. 🍦
-
-<picture>
-  <source media="(max-width: 750px)" srcset="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2">
-  <source media="(min-width: 750px)" width="750" srcset="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2">
-  <img src="https://github.com/charmbracelet/soft-serve/assets/42545625/c754c746-dc4c-44a6-9c39-28649264cbf2" alt="Soft Serve screencast">
-</picture>
+A tasty, self-hostable Git server for the command line.
 
 - Easy to navigate TUI available over SSH
 - Clone repos over SSH, HTTP, or Git protocol
@@ -30,76 +16,12 @@ A tasty, self-hostable Git server for the command line. 🍦
   - Repos can be public or private
   - User access tokens
 
-## Where can I see it?
-
-Just run `ssh git.charm.sh` for an example. You can also try some of the following commands:
-
-```bash
-# Jump directly to a repo in the TUI
-ssh git.charm.sh -t soft-serve
-
-# Print out a directory tree for a repo
-ssh git.charm.sh repo tree soft-serve
-
-# Print a specific file
-ssh git.charm.sh repo blob soft-serve cmd/soft/main.go
-
-# Print a file with syntax highlighting and line numbers
-ssh git.charm.sh repo blob soft-serve cmd/soft/main.go -c -l
-```
-
-Or you can use Soft Serve to browse local repositories using `soft browse
-[directory]` or running `soft` within a Git repository.
-
 ## Installation
-
-Soft Serve is a single binary called `soft`. You can get it from a package
-manager:
+Soft Serve is a single binary called `soft`. Install it with `go`:
 
 ```bash
-# macOS or Linux
-brew install charmbracelet/tap/soft-serve
-
-# Windows (with Winget)
-winget install charmbracelet.soft-serve
-
-# Arch Linux
-pacman -S soft-serve
-
-# Nix
-nix-env -iA nixpkgs.soft-serve
-
-# Debian/Ubuntu
-sudo mkdir -p /etc/apt/keyrings
-curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg
-echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list
-sudo apt update && sudo apt install soft-serve
-
-# Fedora/RHEL
-echo '[charm]
-name=Charm
-baseurl=https://repo.charm.sh/yum/
-enabled=1
-gpgcheck=1
-gpgkey=https://repo.charm.sh/yum/gpg.key' | sudo tee /etc/yum.repos.d/charm.repo
-sudo yum install soft-serve
+go install github.com/linsein/soft-serve/cmd/soft@latest
 ```
-
-You can also download a binary from the [releases][releases] page. Packages are
-available in Alpine, Debian, and RPM formats. Binaries are available for Linux,
-macOS, and Windows.
-
-[releases]: https://github.com/charmbracelet/soft-serve/releases
-
-Or just install it with `go`:
-
-```bash
-go install github.com/charmbracelet/soft-serve/cmd/soft@latest
-```
-
-A [Docker image][docker] is also available.
-
-[docker]: https://github.com/charmbracelet/soft-serve/blob/main/docker.md
 
 ## Setting up a server
 
@@ -145,174 +67,11 @@ boot, not its reachability, which is still governed entirely by the
 `anon-access`/`allow-keyless` settings described below. Booting again against
 the same data directory is a no-op if the repository already exists.
 
-Check out [Systemd][systemd] on how to run Soft Serve as a service using
-Systemd. Soft Serve packages in our Apt/Yum repositories come with Systemd
-service units.
-
-[systemd]: https://github.com/charmbracelet/soft-serve/blob/main/systemd.md
-
 ### Server Configuration
 
 Once you start the server for the first time, the settings will be in
 `config.yaml` under your data directory. The default `config.yaml` is
-self-explanatory and will look like this:
-
-```yaml
-# Soft Serve Server configurations
-
-# The name of the server.
-# This is the name that will be displayed in the UI.
-name: "Soft Serve"
-
-# Log format to use. Valid values are "json", "logfmt", and "text".
-log_format: "text"
-
-# The SSH server configuration.
-ssh:
-  # The address on which the SSH server will listen.
-  listen_addr: ":23231"
-
-  # The public URL of the SSH server.
-  # This is the address that will be used to clone repositories.
-  public_url: "ssh://localhost:23231"
-
-  # The path to the SSH server's private key.
-  key_path: "ssh/soft_serve_host"
-
-  # The path to the SSH server's client private key.
-  # This key will be used to authenticate the server to make git requests to
-  # ssh remotes.
-  client_key_path: "ssh/soft_serve_client"
-
-  # How the server's ssh client verifies host keys of ssh remotes it imports
-  # or mirrors from, checked against <data_path>/ssh/known_hosts.
-  # "accept-new" records a host key on first contact and refuses a changed
-  # one (needs OpenSSH 7.6 or newer). "yes" refuses any host that is not
-  # already in known_hosts; use it with a pre-seeded known_hosts file.
-  client_strict_host_key_checking: "accept-new"
-
-  # The ssh hosts that repositories may be imported from or mirrored. The
-  # client key above is presented to every host a user imports from, so list
-  # only hosts you trust that key with. Entries are hostnames, IP addresses,
-  # or CIDR ranges, each with an optional port. When the list is empty, only
-  # server admins may import from or mirror ssh remotes.
-  # CIDR entries are checked against DNS only at import or sync time and ssh
-  # resolves the name again, so prefer hostnames for anything you do not
-  # control. The list is matched against the name given to ssh; your
-  # ssh_config still applies to it.
-  client_allowed_hosts: []
-    # - "git.internal.example"
-    # - "gitlab.corp:2222"
-    # - "10.0.0.0/8"
-
-  # The maximum number of seconds a connection can take.
-  # A value of 0 means no timeout.
-  max_timeout: 0
-
-  # The number of seconds a connection can be idle before it is closed.
-  idle_timeout: 120
-
-# The Git daemon configuration.
-git:
-  # The address on which the Git daemon will listen.
-  listen_addr: ":9418"
-
-  # The maximum number of seconds a connection can take.
-  # A value of 0 means no timeout.
-  max_timeout: 0
-
-  # The number of seconds a connection can be idle before it is closed.
-  idle_timeout: 3
-
-  # The maximum number of concurrent connections.
-  max_connections: 32
-
-# The HTTP server configuration.
-http:
-  # The address on which the HTTP server will listen.
-  listen_addr: ":23232"
-
-  # The path to the TLS private key.
-  tls_key_path: ""
-
-  # The path to the TLS certificate.
-  tls_cert_path: ""
-
-  # The public URL of the HTTP server.
-  # This is the address that will be used to clone repositories.
-  # Make sure to use https:// if you are using TLS.
-  public_url: "http://localhost:23232"
-
-  # The cross-origin request security options
-  cors:
-    # The allowed cross-origin headers
-    allowed_headers:
-      - "Accept"
-      - "Accept-Language"
-      - "Content-Language"
-      - "Content-Type"
-      - "Origin"
-      - "X-Requested-With"
-      - "User-Agent"
-      - "Authorization"
-      - "Access-Control-Request-Method"
-      - "Access-Control-Allow-Origin"
-
-    # The allowed cross-origin URLs
-    allowed_origins:
-      - "http://localhost:23232" # always allowed
-      # - "https://example.com"
-
-    # The allowed cross-origin methods
-    allowed_methods:
-      - "GET"
-      - "HEAD"
-      - "POST"
-      - "PUT"
-      - "OPTIONS"
-
-# The database configuration.
-db:
-  # The database driver to use.
-  # Valid values are "sqlite" and "postgres".
-  driver: "sqlite"
-  # The database data source name.
-  # This is driver specific and can be a file path or connection string.
-  # Make sure foreign key support is enabled when using SQLite.
-  data_source: "soft-serve.db?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
-
-# Git LFS configuration.
-lfs:
-  # Enable Git LFS.
-  enabled: true
-  # Enable Git SSH transfer.
-  ssh_enabled: false
-
-# Cron job configuration
-jobs:
-  mirror_pull: "@every 10m"
-
-# The stats server configuration.
-stats:
-  # The address on which the stats server will listen.
-  listen_addr: ":23233"
-# Additional admin keys.
-#initial_admin_keys:
-#  - "ssh-rsa AAAAB3NzaC1yc2..."
-
-# Override the anon-access and allow-keyless settings below (normally
-# managed at runtime via the `settings` command and stored in the
-# database). If set, these always take precedence over the database, for
-# as long as they remain set -- not just on first run. This is intended for
-# scripted, non-production bootstrapping (e.g. spinning up a throwaway
-# server for local dev tooling), not for production use.
-#anon_access: "admin-access"
-#allow_keyless: true
-
-# Repository name to create on boot if it does not already exist.
-# Leave empty to disable.
-#default_repo: ""
-```
+self-explanatory. See [config.example.yaml](./config.example.yaml)
 
 You can also use environment variables, to override these settings. All server
 settings environment variables start with `SOFT_SERVE_` followed by the setting
@@ -659,11 +418,10 @@ git push charm main
 You can also *import* repositories from any public remote. Use the `repo import` command.
 
 ```sh
-ssh -p 23231 localhost repo import soft-serve https://github.com/charmbracelet/soft-serve
+ssh -p 23231 localhost repo import soft-serve https://github.com/linsein/soft-serve
 ```
 
 Use `--mirror` or `-m` to mark the repository as a *pull* mirror.
-
 ### Deleting Repositories
 
 You can delete repositories using the `repo delete <repo>` command. Requires
@@ -790,9 +548,6 @@ Flags:
 ```
 
 ## The Soft Serve TUI
-
-<img src="https://stuff.charm.sh/soft-serve/soft-serve-demo-commit.png" width="750" alt="TUI example showing a diff">
-
 Soft Serve TUI is mainly used to browse repos over SSH. You can also use it to
 browse local repositories with `soft browse` or running `soft` within a Git
 repository.
@@ -894,28 +649,6 @@ If you’re curious about the inner workings of this problem have a look at:
 - https://go-review.googlesource.com/c/crypto/+/220037
 - https://github.com/golang/crypto/pull/197
 
-## Contributing
-
-See [contributing][contribute].
-
-[contribute]: https://github.com/charmbracelet/soft-serve/contribute
-
-## Feedback
-
-We’d love to hear your thoughts on this project. Feel free to drop us a note!
-
-- [Twitter](https://twitter.com/charmcli)
-- [The Fediverse](https://mastodon.social/@charmcli)
-- [Discord](https://charm.sh/chat)
-
 ## License
 
-[MIT](https://github.com/charmbracelet/soft-serve/raw/main/LICENSE)
-
----
-
-Part of [Charm](https://charm.sh).
-
-<a href="https://charm.sh/"><img alt="The Charm logo" src="https://stuff.charm.sh/charm-badge.jpg" width="400"></a>
-
-Charm热爱开源 • Charm loves open source
+[MIT](./LICENSE)
